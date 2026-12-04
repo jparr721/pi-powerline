@@ -2,13 +2,14 @@
  * Git-aware Powerline footer for pi.
  *
  * Shows the working directory, branch/detached HEAD, staged/modified/untracked
- * counts, upstream divergence, context usage, model/thinking level, and whether
- * pi is working. Git is refreshed after tool runs and every five seconds.
+ * counts, upstream divergence, context usage, session cost, model/thinking level,
+ * and whether pi is working. Git is refreshed after tool runs and every five seconds.
  */
 
 import type {
   ExtensionAPI,
   ExtensionContext,
+  SessionEntry,
   Theme,
   ThemeColor,
 } from "@earendil-works/pi-coding-agent";
@@ -175,6 +176,39 @@ function contextSection(ctx: ExtensionContext): Section {
   return { bg, fg: "text", text: label };
 }
 
+export function formatCost(cost: number): string {
+  return `$${cost.toFixed(3)}`;
+}
+
+export function sessionCost(entries: readonly SessionEntry[]): number {
+  let total = 0;
+
+  for (const entry of entries) {
+    if (entry.type === "usage") {
+      total += entry.usage.cost.total;
+    } else if (entry.type === "message") {
+      if (entry.message.role === "assistant") {
+        total += entry.message.usage.cost.total;
+      } else if (entry.message.role === "toolResult" && entry.message.usage) {
+        total += entry.message.usage.cost.total;
+      }
+    } else if ((entry.type === "branch_summary" || entry.type === "compaction") && entry.usage) {
+      total += entry.usage.cost.total;
+    }
+  }
+
+  return total;
+}
+
+function costSection(cost: number, compact: boolean): Section {
+  const label = formatCost(cost);
+  return {
+    bg: "customMessageBg",
+    fg: "text",
+    text: compact ? label : `cost ${label}`,
+  };
+}
+
 function modelSection(ctx: ExtensionContext, compact: boolean): Section {
   const model = ctx.model;
   const modelName = cap(model?.id ?? "no model", compact ? 18 : 32);
@@ -202,6 +236,7 @@ export default function (pi: ExtensionAPI) {
   let refreshInterval: ReturnType<typeof setInterval> | null = null;
   let requestRender: (() => void) | undefined;
   let activeCtx: ExtensionContext | undefined;
+  let costCache: { sessionId: string; leafId: string | null; cost: number } | undefined;
 
   const refreshGit = async () => {
     if (disposed || refreshing || !activeCtx) {
@@ -246,6 +281,18 @@ export default function (pi: ExtensionAPI) {
     }, 150);
   };
 
+  const currentSessionCost = (ctx: ExtensionContext): number => {
+    const sessionId = ctx.sessionManager.getSessionId();
+    const leafId = ctx.sessionManager.getLeafId();
+    if (costCache?.sessionId === sessionId && costCache.leafId === leafId) {
+      return costCache.cost;
+    }
+
+    const cost = sessionCost(ctx.sessionManager.getEntries());
+    costCache = { sessionId, leafId, cost };
+    return cost;
+  };
+
   const renderFooter = (
     theme: Theme,
     ctx: ExtensionContext,
@@ -270,6 +317,7 @@ export default function (pi: ExtensionAPI) {
     };
     const status = extensionStatus(statuses);
     const context = contextSection(ctx);
+    const cost = currentSessionCost(ctx);
     const compactGitSection =
       git && gitSection ? { ...gitSection, text: gitLabel(git, false) } : undefined;
 
@@ -279,6 +327,7 @@ export default function (pi: ExtensionAPI) {
         ...(gitSection ? [gitSection] : []),
         context,
         modelSection(ctx, false),
+        costSection(cost, false),
         stateSection,
         ...(status ? [status] : []),
       ],
@@ -287,20 +336,27 @@ export default function (pi: ExtensionAPI) {
         ...(gitSection ? [gitSection] : []),
         context,
         modelSection(ctx, true),
+        costSection(cost, true),
         stateSection,
       ],
       [
         ...(gitSection ? [gitSection] : [cwdCompact]),
         context,
         modelSection(ctx, true),
+        costSection(cost, true),
         stateSection,
       ],
       [
         ...(compactGitSection ? [compactGitSection] : [cwdCompact]),
         modelSection(ctx, true),
+        costSection(cost, true),
         stateSection,
       ],
-      [...(compactGitSection ? [compactGitSection] : []), modelSection(ctx, true)],
+      [
+        ...(compactGitSection ? [compactGitSection] : []),
+        modelSection(ctx, true),
+        costSection(cost, true),
+      ],
     ];
 
     for (const candidate of candidates) {
@@ -380,5 +436,6 @@ export default function (pi: ExtensionAPI) {
     if (refreshInterval) clearInterval(refreshInterval);
     refreshTimer = null;
     refreshInterval = null;
+    costCache = undefined;
   });
 }

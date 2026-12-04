@@ -1,6 +1,6 @@
 {
   "name": "pi-powerline",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Git-aware Powerline footer for Pi coding agent",
   "private": false,
   "type": "module",
@@ -41,8 +41,9 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.2.0",
-    "@earendil-works/pi-coding-agent": "0.83.0",
-    "@earendil-works/pi-tui": "0.83.0",
+    "@earendil-works/pi-ai": "1.8.0",
+    "@earendil-works/pi-coding-agent": "1.8.0",
+    "@earendil-works/pi-tui": "1.8.0",
     "@types/node": "24.2.1",
     "typescript": "5.9.2",
     "vitest": "3.2.4"

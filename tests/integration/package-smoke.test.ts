@@ -83,8 +83,8 @@ describe("release package", () => {
         "--no-package-lock",
         "--omit=dev",
         tarball,
-        "@earendil-works/pi-coding-agent@0.83.0",
-        "@earendil-works/pi-tui@0.83.0",
+        "@earendil-works/pi-coding-agent@1.8.0",
+        "@earendil-works/pi-tui@1.8.0",
       ],
       installRoot,
     );
@@ -103,7 +103,7 @@ describe("release package", () => {
       const peerManifest = JSON.parse(
         await readFile(join(installRoot, "node_modules", packageName, "package.json"), "utf8"),
       ) as { version: string };
-      expect(peerManifest.version).toBe("0.83.0");
+      expect(peerManifest.version).toBe("1.8.0");
     }
 
     const projectDir = join(installRoot, "project");
